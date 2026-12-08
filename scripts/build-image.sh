@@ -9,11 +9,12 @@ mkdir -p out
 IMG="out/testios.img"
 IMG_SIZE="20G"
 LOOP=""
+MNT="/mnt/TestiOS"
 
 cleanup() {
-    umount -R /mnt 2>/dev/null || true
+    umount -R "$MNT" 2>/dev/null || true
     [ -n "$LOOP" ] && losetup -d "$LOOP" 2>/dev/null || true
-    rm -f /mnt/setup-rootfs.sh
+    rm -f "$MNT/setup-rootfs.sh"
 }
 trap cleanup EXIT
 
@@ -60,42 +61,43 @@ echo "==> Formatting"
 mkfs.vfat -F32 -n ESP "${LOOP}p1"
 mkfs.ext4 -q -L root "${LOOP}p2"
 
-mount "${LOOP}p2" /mnt
-mkdir -p /mnt/boot
-mount "${LOOP}p1" /mnt/boot
+mkdir -p "$MNT"
+mount "${LOOP}p2" "$MNT"
+mkdir -p "$MNT/boot"
+mount "${LOOP}p1" "$MNT/boot"
 
 echo "==> Installing base system (pacstrap)"
-pacstrap -K /mnt \
+pacstrap -K "$MNT" \
     base linux linux-firmware \
     memtest86+ memtest86+-efi \
     stress-ng ipmitool fio smartmontools nvme-cli hdparm \
     sudo openssh networkmanager vim
 
-genfstab -U /mnt >> /mnt/etc/fstab
+genfstab -U "$MNT" >> "$MNT/etc/fstab"
 
-install -Dm755 scripts/hwtest /mnt/usr/local/bin/hwtest
-install -Dm755 scripts/install-gpu.sh /mnt/usr/local/bin/install-gpu
-install -Dm755 scripts/update-issue /mnt/usr/local/bin/update-issue
-install -Dm644 scripts/systemd/issue-update.service /mnt/etc/systemd/system/issue-update.service
-install -Dm644 scripts/systemd/issue-update.timer /mnt/etc/systemd/system/issue-update.timer
-install -Dm644 scripts/systemd/getty-override.conf /mnt/etc/systemd/system/getty@.service.d/override.conf
+install -Dm755 scripts/hwtest "$MNT/usr/local/bin/hwtest"
+install -Dm755 scripts/install-gpu.sh "$MNT/usr/local/bin/install-gpu"
+install -Dm755 scripts/update-issue "$MNT/usr/local/bin/update-issue"
+install -Dm644 scripts/systemd/issue-update.service "$MNT/etc/systemd/system/issue-update.service"
+install -Dm644 scripts/systemd/issue-update.timer "$MNT/etc/systemd/system/issue-update.timer"
+install -Dm644 scripts/systemd/getty-override.conf "$MNT/etc/systemd/system/getty@.service.d/override.conf"
 
 echo "==> Configuring system"
-cp scripts/setup-rootfs.sh /mnt/setup-rootfs.sh
-chmod +x /mnt/setup-rootfs.sh
-arch-chroot /mnt /setup-rootfs.sh
-rm -f /mnt/setup-rootfs.sh
+cp scripts/setup-rootfs.sh "$MNT/setup-rootfs.sh"
+chmod +x "$MNT/setup-rootfs.sh"
+arch-chroot "$MNT" /setup-rootfs.sh
+rm -f "$MNT/setup-rootfs.sh"
 
 echo "==> Writing systemd-boot loader entries"
 ROOT_PARTUUID=$(blkid -s PARTUUID -o value "${LOOP}p2")
 
-cat > /mnt/boot/loader/loader.conf <<EOF
+cat > "$MNT/boot/loader/loader.conf" <<EOF
 default arch
 timeout 5
 console-mode keep
 EOF
 
-cat > /mnt/boot/loader/entries/arch.conf <<EOF
+cat > "$MNT/boot/loader/entries/arch.conf" <<EOF
 title Arch Linux (testios)
 linux /vmlinuz-linux
 initrd /initramfs-linux.img
@@ -104,7 +106,7 @@ EOF
 
 # memtest86+-efi installs the EFI binary to /boot/memtest86+/memtest.efi,
 # and /boot is the ESP, so the entry can reference it directly.
-cat > /mnt/boot/loader/entries/memtest86+.conf <<EOF
+cat > "$MNT/boot/loader/entries/memtest86+.conf" <<EOF
 title Memtest86+
 efi /memtest86+/memtest.efi
 EOF

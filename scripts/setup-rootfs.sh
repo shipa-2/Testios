@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs inside the chroot (/mnt) during image build.
+# Runs inside the chroot ($MNT, default /mnt/TestiOS) during image build.
 set -euo pipefail
 
 ln -sf /usr/share/zoneinfo/Europe/Moscow /etc/localtime
