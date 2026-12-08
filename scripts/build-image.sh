@@ -28,8 +28,13 @@ echo "    loop device: $LOOP"
 echo "==> Partitioning (GPT: 512M ESP + root)"
 sgdisk -Z "$LOOP"
 sgdisk -n1:0:+512M -t1:EF00 -c1:ESP -n2:0:0 -t2:8300 -c2:root "$LOOP"
-partprobe "$LOOP"
-sleep 2
+
+# re-attach so the kernel creates /dev/loopNp1/p2 nodes
+# (no udev inside the container to do it for us)
+losetup -d "$LOOP"
+LOOP=$(losetup --show -fP "$IMG")
+echo "    loop device: $LOOP"
+[ -b "${LOOP}p1" ] && [ -b "${LOOP}p2" ]
 
 echo "==> Formatting"
 mkfs.vfat -F32 -n ESP "${LOOP}p1"
