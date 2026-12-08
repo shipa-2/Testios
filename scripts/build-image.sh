@@ -19,6 +19,17 @@ trap cleanup EXIT
 
 modprobe loop 2>/dev/null || true
 
+# install build dependencies if missing (Arch host or container)
+DEPS=(arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img)
+MISSING=()
+for pkg in "${DEPS[@]}"; do
+    pacman -Q "$pkg" &>/dev/null || MISSING+=("$pkg")
+done
+if [ "${#MISSING[@]}" -gt 0 ]; then
+    echo "==> Installing build dependencies: ${MISSING[*]}"
+    pacman -Sy --noconfirm --needed "${MISSING[@]}"
+fi
+
 echo "==> Creating ${IMG_SIZE} raw image"
 rm -f "$IMG"
 truncate -s "$IMG_SIZE" "$IMG"
