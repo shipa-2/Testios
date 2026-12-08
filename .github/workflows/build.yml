@@ -1,0 +1,31 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk dosfstools e2fsprogs qemu-img
+
+      - name: Build images
+        run: ./scripts/build-image.sh
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: testios-images
+          path: |
+            out/testios.img
+            out/testios.iso
+            out/testios.qcow2
+            out/SHA256SUMS

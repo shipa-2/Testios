@@ -1,0 +1,50 @@
+# testios
+
+Full-install Arch Linux x86_64 image (not a one-use live system) with
+systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
+
+## Outputs (GitHub Actions artifacts)
+
+- `testios.img` — raw disk image, `dd` it to a USB stick/disk or attach to a VM
+- `testios.iso` — same hybrid image under a .iso name
+- `testios.qcow2` — QEMU/KVM disk image
+- `SHA256SUMS`
+
+## System
+
+- UEFI only, GPT: 512 MiB ESP (systemd-boot) + ext4 root
+- Boot entries: `Arch Linux (testios)` (default) and `Memtest86+`
+- Packages: base, linux, linux-firmware, memtest86+, memtest86+-efi,
+  sudo, openssh, networkmanager, vim
+- NetworkManager and sshd enabled
+
+### Credentials
+
+| user  | password |
+|-------|----------|
+| root  | root     |
+| user  | user     |
+| shipa | 1        |
+
+`user` and `shipa` are in `wheel` (sudo).
+
+## Usage
+
+```sh
+# QEMU (UEFI, needs OVMF)
+qemu-system-x86_64 -enable-kvm -m 2G -bios /usr/share/ovmf/x64/OVMF.fd \
+    -drive file=testios.qcow2,format=qcow2
+
+# or write to a USB stick
+sudo dd if=testios.img of=/dev/sdX bs=4M status=progress
+```
+
+## Local build
+
+Requires an Arch Linux environment (or privileged `archlinux` container),
+run as root:
+
+```sh
+pacman -Sy --needed arch-install-scripts gptfdisk dosfstools e2fsprogs qemu-img
+./scripts/build-image.sh
+```

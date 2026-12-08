@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Builds a full-install Arch Linux disk image (UEFI, systemd-boot + memtest86+).
+# Must run as root in an Arch environment with loop device access (e.g. privileged archlinux container).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+mkdir -p out
+
+IMG="out/testios.img"
+IMG_SIZE="4G"
+LOOP=""
+
+cleanup() {
+    umount -R /mnt 2>/dev/null || true
+    [ -n "$LOOP" ] && losetup -d "$LOOP" 2>/dev/null || true
+    rm -f /mnt/setup-rootfs.sh
+}
+trap cleanup EXIT
+
+modprobe loop 2>/dev/null || true
+
+echo "==> Creating ${IMG_SIZE} raw image"
+rm -f "$IMG"
+truncate -s "$IMG_SIZE" "$IMG"
+LOOP=$(losetup --show -fP "$IMG")
+echo "    loop device: $LOOP"
+
+echo "==> Partitioning (GPT: 512M ESP + root)"
+sgdisk -Z "$LOOP"
+sgdisk -n1:0:+512M -t1:EF00 -c1:ESP -n2:0:0 -t2:8300 -c2:root "$LOOP"
+partprobe "$LOOP"
+sleep 2
+
+echo "==> Formatting"
+mkfs.vfat -F32 -n ESP "${LOOP}p1"
+mkfs.ext4 -q -L root "${LOOP}p2"
+
+mount "${LOOP}p2" /mnt
+mkdir -p /mnt/boot
+mount "${LOOP}p1" /mnt/boot
+
+echo "==> Installing base system (pacstrap)"
+pacstrap -K -c /mnt \
+    base linux linux-firmware \
+    memtest86+ memtest86+-efi \
+    sudo openssh networkmanager vim
+
+genfstab -U /mnt >> /mnt/etc/fstab
+
+echo "==> Configuring system"
+cp scripts/setup-rootfs.sh /mnt/setup-rootfs.sh
+chmod +x /mnt/setup-rootfs.sh
+arch-chroot /mnt /setup-rootfs.sh
+rm -f /mnt/setup-rootfs.sh
+
+echo "==> Writing systemd-boot loader entries"
+ROOT_PARTUUID=$(blkid -s PARTUUID -o value "${LOOP}p2")
+
+cat > /mnt/boot/loader/loader.conf <<EOF
+default arch
+timeout 5
+console-mode keep
+EOF
+
+cat > /mnt/boot/loader/entries/arch.conf <<EOF
+title Arch Linux (testios)
+linux /vmlinuz-linux
+initrd /initramfs-linux.img
+options root=PARTUUID=${ROOT_PARTUUID} rw
+EOF
+
+# memtest86+-efi installs the EFI binary to /boot/memtest86+/memtest.efi,
+# and /boot is the ESP, so the entry can reference it directly.
+cat > /mnt/boot/loader/entries/memtest86+.conf <<EOF
+title Memtest86+
+efi /memtest86+/memtest.efi
+EOF
+
+sync
+echo "==> Producing artifacts"
+cp "$IMG" out/testios.iso
+qemu-img convert -f raw -O qcow2 "$IMG" out/testios.qcow2
+
+cd out
+sha256sum testios.img testios.iso testios.qcow2 > SHA256SUMS
+ls -lh
+echo "==> Done"
