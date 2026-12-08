@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a full-install Arch Linux disk image (UEFI, systemd-boot + memtest86+).
+# Builds a full-install Arch Linux disk image (UEFI, systemd-boot).
 # Must run as root in an Arch environment with loop device access (e.g. privileged archlinux container).
 set -euo pipefail
 
@@ -21,7 +21,7 @@ trap cleanup EXIT
 modprobe loop 2>/dev/null || true
 
 # install build dependencies if missing (Arch host or container)
-DEPS=(arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img)
+DEPS=(arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img curl)
 MISSING=()
 for pkg in "${DEPS[@]}"; do
     pacman -Q "$pkg" &>/dev/null || MISSING+=("$pkg")
@@ -69,18 +69,32 @@ mount "${LOOP}p1" "$MNT/boot"
 echo "==> Installing base system (pacstrap)"
 pacstrap -K "$MNT" \
     base linux linux-firmware \
-    memtest86+ memtest86+-efi \
-    stress-ng ipmitool fio smartmontools nvme-cli hdparm \
-    sudo openssh networkmanager vim
+    stress-ng memtester ipmitool fio smartmontools nvme-cli hdparm dmidecode pciutils \
+    sudo openssh networkmanager vim terminus-font expect
 
-genfstab -U "$MNT" >> "$MNT/etc/fstab"
+# genfstab reads the host's /proc/swaps through the chroot; drop swap lines
+# or the image waits 90s at boot for a swap device that only exists on the builder
+genfstab -U "$MNT" | grep -v -i swap >> "$MNT/etc/fstab"
 
 install -Dm755 scripts/hwtest "$MNT/usr/local/bin/hwtest"
+install -Dm755 scripts/sfbench "$MNT/usr/local/bin/sfbench"
+install -Dm755 scripts/testios-panel "$MNT/usr/local/bin/testios-panel"
+install -Dm644 scripts/profile.d-testios-panel.sh "$MNT/etc/profile.d/testios-panel.sh"
 install -Dm755 scripts/install-gpu.sh "$MNT/usr/local/bin/install-gpu"
+install -Dm755 scripts/install-raid.sh "$MNT/usr/local/bin/install-raid"
 install -Dm755 scripts/update-issue "$MNT/usr/local/bin/update-issue"
 install -Dm644 scripts/systemd/issue-update.service "$MNT/etc/systemd/system/issue-update.service"
 install -Dm644 scripts/systemd/issue-update.timer "$MNT/etc/systemd/system/issue-update.timer"
 install -Dm644 scripts/systemd/getty-override.conf "$MNT/etc/systemd/system/getty@.service.d/override.conf"
+
+echo "==> Installing SFBench beta 0.48"
+SFBENCH_SHA256="20085fd1fa3fdff94571135818644863e70b2d651f17dd38d177b9a80c7bb187"
+curl --fail --location --retry 3 \
+    "https://github.com/serverflow/SFBench/releases/download/beta-0.48/SFBench-beta-0.48-linux-x86_64-v3" \
+    --output "$MNT/tmp/cpu_benchmark"
+printf '%s  %s\n' "$SFBENCH_SHA256" "$MNT/tmp/cpu_benchmark" | sha256sum --check
+install -Dm755 "$MNT/tmp/cpu_benchmark" "$MNT/usr/lib/sfbench/cpu_benchmark"
+rm -f "$MNT/tmp/cpu_benchmark"
 
 echo "==> Configuring system"
 cp scripts/setup-rootfs.sh "$MNT/setup-rootfs.sh"
@@ -93,7 +107,7 @@ ROOT_PARTUUID=$(blkid -s PARTUUID -o value "${LOOP}p2")
 
 cat > "$MNT/boot/loader/loader.conf" <<EOF
 default arch
-timeout 5
+timeout 0
 console-mode keep
 EOF
 
@@ -101,17 +115,53 @@ cat > "$MNT/boot/loader/entries/arch.conf" <<EOF
 title Arch Linux (testios)
 linux /vmlinuz-linux
 initrd /initramfs-linux.img
-options root=PARTUUID=${ROOT_PARTUUID} rw
-EOF
-
-# memtest86+-efi installs the EFI binary to /boot/memtest86+/memtest.efi,
-# and /boot is the ESP, so the entry can reference it directly.
-cat > "$MNT/boot/loader/entries/memtest86+.conf" <<EOF
-title Memtest86+
-efi /memtest86+/memtest.efi
+options root=PARTUUID=${ROOT_PARTUUID} rw video=1920x1080
 EOF
 
 sync
+echo "==> Trimming and shrinking the root filesystem"
+fstrim -v "$MNT" || true
+fstrim -v "$MNT/boot" || true
+umount -R "$MNT"
+
+e2fsck_rc=0
+e2fsck -f -y "${LOOP}p2" || e2fsck_rc=$?
+if [ "$e2fsck_rc" -gt 1 ]; then
+    echo "ERROR: e2fsck failed with status $e2fsck_rc" >&2
+    exit "$e2fsck_rc"
+fi
+resize2fs -M "${LOOP}p2"
+
+fs_info=$(dumpe2fs -h "${LOOP}p2" 2>/dev/null)
+block_count=$(awk '/^Block count:/{print $3}' <<< "$fs_info")
+block_size=$(awk '/^Block size:/{print $3}' <<< "$fs_info")
+headroom=$((1024 * 1024 * 1024))
+root_bytes=$(((block_count * block_size + headroom + block_size - 1) / block_size * block_size))
+target_blocks=$((root_bytes / block_size))
+resize2fs "${LOOP}p2" "$target_blocks"
+
+part_info=$(sgdisk -i 2 "$LOOP")
+part_start=$(awk -F': ' '/First sector/{print $2}' <<< "$part_info" | awk '{print $1}')
+part_guid=$(awk -F': ' '/Partition unique GUID/{print $2}' <<< "$part_info" | xargs)
+part_end_sector=$((part_start + root_bytes / 512 - 1))
+sgdisk -d 2 \
+    -n "2:${part_start}:${part_end_sector}" \
+    -u "2:${part_guid}" \
+    -t 2:8300 \
+    -c 2:root \
+    "$LOOP"
+partprobe "$LOOP"
+
+part_end=$(parted -s "$LOOP" unit B print | awk '$1==2{gsub("B", "", $3); print $3}')
+image_bytes=$(((part_end + 1 + 1048575) / 1048576 * 1048576))
+
+losetup -d "$LOOP"
+LOOP=""
+truncate -s "$image_bytes" "$IMG"
+LOOP=$(losetup --show -fP "$IMG")
+sgdisk -e "$LOOP"
+sync
+
 echo "==> Producing artifacts"
 # hardlink, not a copy: same bytes, zero extra disk
 ln -f "$IMG" out/testios.iso

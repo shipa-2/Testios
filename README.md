@@ -1,7 +1,7 @@
 # testios
 
 Full-install Arch Linux x86_64 image (not a one-use live system) with
-systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
+systemd-boot (bootctl), built in CI.
 
 ## Outputs (GitHub Actions artifacts)
 
@@ -13,8 +13,8 @@ systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
 ## System
 
 - UEFI only, GPT: 512 MiB ESP (systemd-boot) + ext4 root
-- Boot entries: `Arch Linux (testios)` (default) and `Memtest86+`
-- Packages: base, linux, linux-firmware, memtest86+, memtest86+-efi,
+- Boot entry: `Arch Linux (testios)` (default, no boot-menu delay)
+- Packages: base, linux, linux-firmware,
   sudo, openssh, networkmanager, vim
 - GPU compute stacks are NOT in the base image (they add ~10 GB and slow
   the build a lot). Install them on a booted system with:
@@ -24,17 +24,25 @@ systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
     (MI100 → Radeon AI PRO R9700), gpu-burn-rocm
   - `sudo install-gpu all` — both
 - NetworkManager and sshd enabled
-- Login screen shows live network info (refreshed every 30s via
-  `issue-update.timer`): kernel version, interface IPs, IPMI/BMC address
-  (from `ipmitool lan print`, `n/a` on machines without a BMC); the login
-  prompt itself is `TestiOS user:`
+- tty1 autologin starts the kiosk panel with kernel, interface IP, and IPMI/BMC
+  information. After 10 seconds of inactivity on the first menu only, it runs
+  CPU stress → memtester → SFBench → LSI check → disk check → LAN check → GPU
+  burn. Any key cancels that one-shot timer. SFBench upload is skipped during
+  autotest so the sequence never waits for input.
 - Test tooling + `hwtest` wrapper (`/usr/local/bin/hwtest`):
+  - `hwtest bench` — SFBench full CPU benchmark (compute + all precisions);
+    starts automatically, asks before uploading, and autofills the nickname
+    `TestiOS` when uploading (override with `SFBENCH_NICKNAME`)
   - `hwtest cpu` — stress-ng, all cores
   - `hwtest gpu` — gpu-burn (NVIDIA, built from AUR) + gpu-burn-rocm
     (AMD HIP port, built from AUR) + rocm-smi
+  - `hwtest raid` — Broadcom/LSI RAID/HBA analysis with storcli, perccli,
+    sas2ircu/sas3ircu, and lsiutil (installed from AUR), including controller
+    status, arrays/drives, and BBU/CacheVault checks
+  - `hwtest lan` — PCI network controllers, drivers, link state/speed, MAC/IP
   - `hwtest ipmi` — ipmitool FRU/sensors/SEL/chassis
   - `hwtest disk` — smartctl health of all disks + fio quick benchmark
-  - `hwtest all` — everything; `DURATION=<sec>` overrides the default 60s
+  - `hwtest all` — everything; `DURATION=<sec>` overrides the default 600s
   - also included: nvme-cli, hdparm
 
 ### Credentials

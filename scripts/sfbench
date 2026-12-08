@@ -1,0 +1,80 @@
+#!/usr/bin/expect -f
+set timeout -1
+set binary "/usr/lib/sfbench/cpu_benchmark"
+if {[info exists env(SFBENCH_BINARY)] && $env(SFBENCH_BINARY) ne ""} {
+    set binary $env(SFBENCH_BINARY)
+}
+set nickname "TestiOS"
+if {[info exists env(SFBENCH_NICKNAME)] && $env(SFBENCH_NICKNAME) ne ""} {
+    set nickname $env(SFBENCH_NICKNAME)
+}
+
+proc finish_spawned {} {
+    set result [wait]
+    if {[lindex $result 2] != 0} {
+        exit 1
+    }
+    exit [lindex $result 3]
+}
+
+if {![file executable $binary]} {
+    puts stderr "SFBench is not installed at $binary"
+    exit 1
+}
+
+if {$::tcl_platform(machine) in {"x86_64" "amd64"} && [file readable "/proc/cpuinfo"]} {
+    set stream [open "/proc/cpuinfo" r]
+    set cpuinfo [read $stream]
+    close $stream
+    if {![regexp {(?m)^flags[ \t]*:.*[ \t]avx2[ \t]} $cpuinfo] || ![regexp {(?m)^flags[ \t]*:.*[ \t]fma[ \t]} $cpuinfo]} {
+        puts stderr "SFBench requires AVX2 and FMA3 on x86-64 CPUs. For QEMU, start the VM with -cpu host."
+        exit 1
+    }
+}
+
+spawn $binary {*}$argv
+
+expect {
+    -exact "Do you want to run the benchmark? (y/n): " {
+        send -- "y\r"
+    }
+    eof {
+        finish_spawned
+    }
+}
+
+expect {
+    -exact "Would you like to submit your results to the benchmark server? (y/n): " {
+        if {[info exists env(SFBENCH_SUBMIT)] && $env(SFBENCH_SUBMIT) eq "never"} {
+            set answer "n"
+            puts "\nUpload skipped during autotest."
+        } else {
+            puts "\n"
+            puts -nonewline "Submit results to ServerFlow as \"$nickname\"? (y/n): "
+            flush stdout
+            set answer [string trim [gets stdin]]
+        }
+        if {$answer in {"y" "Y" "yes" "Yes" "YES"}} {
+            send -- "y\r"
+        } else {
+            send -- "n\r"
+        }
+    }
+    eof {
+        finish_spawned
+    }
+}
+
+if {$answer in {"y" "Y" "yes" "Yes" "YES"}} {
+    expect {
+        -exact "Enter your nickname (press Enter for Anonymous): " {
+            send -- "$nickname\r"
+        }
+        eof {
+            finish_spawned
+        }
+    }
+}
+
+expect eof
+finish_spawned

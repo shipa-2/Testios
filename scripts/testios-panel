@@ -1,0 +1,351 @@
+#!/usr/bin/env bash
+# TestiOS script-panel: kiosk-style menu shown on tty1 after autologin.
+set -uo pipefail
+
+AUTOTEST_DELAY="${AUTOTEST_DELAY:-10}"
+GPU_DURATION="${GPU_DURATION:-600}"
+FIRST_MENU=1
+
+net_info() {
+    IPS=$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $2"="$4}' | paste -sd'  ')
+    IPMI=$(sudo -n ipmitool lan print 2>/dev/null | awk -F': *' '/^IP Address[[:space:]]*:/{print $2; exit}')
+    echo "  IP: ${IPS:-no network}"
+    echo "  IPMI: ${IPMI:-n/a}"
+}
+
+draw() {
+    clear
+    echo
+    echo "  TestiOS panel    kernel $(uname -r)"
+    net_info
+    echo "  $(printf '%.0s─' {1..60})"
+    echo
+    echo "    1. CPU STRESS"
+    echo "    2. MEMTEST"
+    echo "    3. SFBENCH"
+    echo "    4. LSI CHECK"
+    echo "    5. DISK CHECK"
+    echo "    6. LAN CHECK"
+    echo "    7. GPU BURN"
+    echo "    8. DIAG"
+    echo
+    echo "    q. shell"
+    echo
+}
+
+pause() { echo; read -rn1 -p "-- press any key --"; }
+
+gpu_lines() {
+    if command -v nvidia-smi >/dev/null && nvidia-smi >/dev/null 2>&1; then
+        nvidia-smi --query-gpu=name,part_number,serial --format=csv,noheader 2>/dev/null \
+            || nvidia-smi --query-gpu=name --format=csv,noheader
+    else
+        lspci 2>/dev/null | awk -F': ' '/VGA|3D|Display/{print $2}' | sed 's/^.*\[\(.*\)\].*/\1/' | sort -u
+    fi
+}
+
+cpu_lines() {
+    awk -F': ' '/model name/{print $2; exit}' /proc/cpuinfo | xargs
+    echo "$(nproc) threads"
+}
+
+disk_lines() {
+    # model + size + serial (serial is the closest thing to a per-unit P/N for drives)
+    lsblk -dn -o MODEL,SIZE,SERIAL,TYPE 2>/dev/null \
+        | awk '$NF=="disk"{$NF=""; sub(/ +$/,""); print}' | sed 's/  */ /g'
+}
+
+ram_lines() {
+    # per-DIMM: size, type, manufacturer part number
+    sudo -n dmidecode -t memory 2>/dev/null | awk -F': *' '
+        /^\tSize:/         { s = $2 }
+        /^\tType: /        { t = $2 }
+        /^\tPart Number:/  { p = $2
+            if (s != "No Module Installed" && s != "")
+                printf "%s %s PN:%s\n", s, t, (p == "" ? "?" : p)
+            s = ""; t = ""; p = "" }
+    '
+    echo "TOTAL $(awk '/MemTotal/{printf "%.1f GB", $2/1024/1024}' /proc/meminfo)"
+}
+
+nic_lines() {
+    local i n
+    for i in /sys/class/net/*; do
+        n=${i##*/}
+        [ "$n" = "lo" ] && continue
+        local drv speed state mac pci
+        drv=$(basename "$(readlink "$i/device/driver" 2>/dev/null)" 2>/dev/null)
+        speed=$(cat "$i/speed" 2>/dev/null)
+        state=$(cat "$i/operstate" 2>/dev/null)
+        mac=$(cat "$i/address" 2>/dev/null)
+        pci=$(lspci -s "$(basename "$(readlink "$i/device" 2>/dev/null)")" 2>/dev/null | cut -d' ' -f2-)
+        echo "$n  ${drv:-?}  ${speed:+${speed}Mb}${speed:-?}  ${state:-?}"
+        echo "  mac $mac"
+        ip -4 -o addr show dev "$n" 2>/dev/null | awk '{print "  ip  "$4}'
+        [ -n "$pci" ] && echo "  pci $pci"
+    done
+}
+
+# Open wireframe globe with flowing X-shaped sweeps, precomputed in one awk pass.
+globe_frames() {
+    awk -v RX="${1:-28}" -v RY="${2:-10}" -v GX="${3:-36}" -v GY="${4:-13}" -v NF_="${5:-32}" '
+    function round(v) { return int(v + (v < 0 ? -0.5 : 0.5)) }
+    function dot(x, y, ch, xi, yi) {
+        xi = round(x); yi = round(y)
+        if (xi >= -GX && xi <= GX && yi >= -GY && yi <= GY)
+            g[yi, xi] = ch
+    }
+    BEGIN {
+        pi = atan2(0, -1)
+        tilt = -0.32
+        for (f = 0; f < NF_; f++) {
+            phase = f * 2 * pi / NF_
+            delete g
+            for (y = -GY; y <= GY; y++)
+                for (x = -GX; x <= GX; x++) g[y, x] = " "
+
+            for (a = 0; a < 360; a += 3) {
+                r = a * pi / 180
+                dot(RX * cos(r), RY * sin(r), ".")
+            }
+
+            for (la = -60; la <= 60; la += 30)
+                for (lo = 0; lo < 360; lo += 4) {
+                    lat = la * pi / 180; lon = lo * pi / 180 + phase
+                    X = RX * cos(lat) * sin(lon)
+                    Y = RY * sin(lat)
+                    Z = cos(lat) * cos(lon)
+                    yi = Y * cos(tilt) - RY * Z * sin(tilt)
+                    zi = Z * cos(tilt) + sin(lat) * sin(tilt)
+                    dot(X, yi, zi > 0.1 ? "+" : ".")
+                }
+
+            for (lo = 0; lo < 360; lo += 45)
+                for (la = -84; la <= 84; la += 3) {
+                    lat = la * pi / 180; lon = lo * pi / 180 + phase
+                    X = RX * cos(lat) * sin(lon)
+                    Y = RY * sin(lat)
+                    Z = cos(lat) * cos(lon)
+                    yi = Y * cos(tilt) - RY * Z * sin(tilt)
+                    zi = Z * cos(tilt) + sin(lat) * sin(tilt)
+                    dot(X, yi, zi > 0.1 ? "#" : ".")
+                }
+
+            for (side = 0; side < 2; side++) {
+                dir = side == 0 ? 1 : -1
+                for (t = -1.15; t <= 1.15; t += 0.012) {
+                    wave = 0.22 * sin(3.4 * t + phase * dir)
+                    X = RX * 1.22 * t
+                    Y = dir * RY * (0.88 * t + wave)
+                    dot(X, Y, "X")
+                    if (t > -0.95 && t < 0.95) dot(X, Y + dir, "x")
+                }
+            }
+
+            for (y = GY; y >= -GY; y--) {
+                line = ""
+                for (x = -GX; x <= GX; x++) line = line g[y, x]
+                print line
+            }
+            print "@@@"
+        }
+    }'
+}
+
+show_diag() {
+    local cols lines
+    cols=$(tput cols 2>/dev/null || echo 80)
+    lines=$(tput lines 2>/dev/null || echo 24)
+
+    local margin=2 gap=3
+    local W=$(( (cols - 2 * margin - 2 * gap) / 3 ))
+    [ "$W" -lt 12 ] && W=12
+    local -a X=("$margin" "$((margin + W + gap))" "$((margin + 2 * (W + gap)))")
+    local nic_col=${X[2]}
+    local nic_width=$((cols - nic_col - 1))
+    [ "$nic_width" -lt 20 ] && nic_width=20
+
+    mapfile -t G < <(gpu_lines);  [ ${#G[@]} -eq 0 ] && G=("none")
+    mapfile -t C < <(cpu_lines)
+    mapfile -t D < <(disk_lines); [ ${#D[@]} -eq 0 ] && D=("none")
+    mapfile -t R < <(ram_lines)
+    mapfile -t N < <(nic_lines | fold -s -w "$nic_width")
+    [ ${#N[@]} -eq 0 ] && N=("no adapters")
+
+    local n=${#G[@]}
+    [ ${#C[@]} -gt $n ] && n=${#C[@]}
+    [ ${#D[@]} -gt $n ] && n=${#D[@]}
+
+    local dash f=0 i row
+    dash=$(printf '%*s' "$W" '' | tr ' ' '-')
+
+    local ram_row=$((lines - ${#R[@]} - 3))
+    local nic_row=$((lines - ${#N[@]} - 3))
+    local bottom_row=$ram_row
+    [ "$nic_row" -lt "$bottom_row" ] && bottom_row=$nic_row
+
+    local available=$((bottom_row - (n + 4) - 2))
+    local GH=$available
+    [ "$GH" -gt 27 ] && GH=27
+    [ "$GH" -lt 9 ] && GH=9
+    [ $((GH % 2)) -eq 0 ] && GH=$((GH - 1))
+    local GR=$(( (GH - 1) / 2 ))
+    local RY=$((GR - 3))
+    [ "$RY" -lt 3 ] && RY=3
+
+    local GW=$((cols - 10))
+    [ "$GW" -gt 73 ] && GW=73
+    [ "$GW" -lt 31 ] && GW=31
+    [ $((GW % 2)) -eq 0 ] && GW=$((GW - 1))
+    local GX=$(( (GW - 1) / 2 ))
+    local RX=$((GX - 8))
+    [ "$RX" -lt 8 ] && RX=8
+
+    local gx=$(( (cols - GW) / 2 ))
+    local gy=$((n + 4 + (available - GH) / 2))
+    [ "$gy" -lt $((n + 4)) ] && gy=$((n + 4))
+
+    local -a FRAMES=()
+    local cur="" l
+    while IFS= read -r l; do
+        if [ "$l" = "@@@" ]; then FRAMES+=("$cur"); cur=""
+        else cur+="$l"$'\n'; fi
+    done < <(globe_frames "$RX" "$RY" "$GX" "$GR" 32)
+    local NF=${#FRAMES[@]}
+
+    printf '\e[1m'
+    tput clear
+    local -a HEAD=("GPU" "CPU" "DISK")
+    for ((i = 0; i < 3; i++)); do
+        tput cup 1 "${X[$i]}"; printf '%s' "${HEAD[$i]}"
+        tput cup 2 "${X[$i]}"; printf '%s' "$dash"
+    done
+    for ((i = 0; i < n; i++)); do
+        tput cup $((3 + i)) "${X[0]}"; printf '%-*.*s' "$W" "$W" "${G[i]:-}"
+        tput cup $((3 + i)) "${X[1]}"; printf '%-*.*s' "$W" "$W" "${C[i]:-}"
+        tput cup $((3 + i)) "${X[2]}"; printf '%-*.*s' "$W" "$W" "${D[i]:-}"
+    done
+
+    tput cup "$ram_row" 2; printf 'RAM'
+    tput cup $((ram_row + 1)) 2; printf -- '----'
+    for ((i = 0; i < ${#R[@]}; i++)); do
+        tput cup $((ram_row + 2 + i)) 4; printf '%s' "${R[i]}"
+    done
+
+    tput cup "$nic_row" "$nic_col"; printf 'NETWORK'
+    tput cup $((nic_row + 1)) "$nic_col"; printf -- '-------'
+    for ((i = 0; i < ${#N[@]}; i++)); do
+        tput cup $((nic_row + 2 + i)) "$nic_col"; printf '%s' "${N[i]}"
+    done
+
+    tput cup $((lines - 1)) 2; printf -- '-- press any key --'
+
+    # Each update contains only spans that changed since the preceding frame.
+    local -a RAW=() CF=() GL=() PREV=()
+    local E=$'\e' s p col start text
+    for i in "${!FRAMES[@]}"; do
+        s=""
+        IFS=$'\n' read -rd '' -a GL <<< "${FRAMES[$i]}"$'\0' || true
+        for ((row = 0; row < ${#GL[@]}; row++)); do
+            s+="${E}[$((gy + row + 1));$((gx + 1))H${GL[row]}"
+        done
+        RAW+=("$s")
+    done
+    for i in "${!FRAMES[@]}"; do
+        p=$(( (i + NF - 1) % NF ))
+        IFS=$'\n' read -rd '' -a GL <<< "${FRAMES[$i]}"$'\0' || true
+        IFS=$'\n' read -rd '' -a PREV <<< "${FRAMES[$p]}"$'\0' || true
+        s=""
+        for ((row = 0; row < GH; row++)); do
+            col=0
+            while [ "$col" -lt "$GW" ]; do
+                if [ "${GL[$row]:$col:1}" != "${PREV[$row]:$col:1}" ]; then
+                    start=$col
+                    text=""
+                    while [ "$col" -lt "$GW" ] && [ "${GL[$row]:$col:1}" != "${PREV[$row]:$col:1}" ]; do
+                        text+="${GL[$row]:$col:1}"
+                        col=$((col + 1))
+                    done
+                    s+="${E}[$((gy + row + 1));$((gx + start + 1))H${text}"
+                else
+                    col=$((col + 1))
+                fi
+            done
+        done
+        CF+=("$s")
+    done
+
+    printf '%s' "${RAW[0]}"
+    while true; do
+        read -rsn1 -t 0.12 && break
+        f=$(( (f + 1) % NF ))
+        printf '%s' "${CF[$f]}"
+    done
+    printf '\e[0m'
+}
+
+run_memtest() {
+    MEM_MB="${MEMTEST_MB:-$(awk '/MemAvailable/{print int($2/1024*0.9)}' /proc/meminfo)}"
+    sudo memtester "${MEM_MB}M" "${MEMTEST_PASSES:-1}"
+}
+
+run_autotest() {
+    clear
+    echo "TestiOS AUTOTEST"
+    echo
+    echo "=== 1/7: CPU stress ==="
+    sudo DURATION="${DURATION:-600}" hwtest cpu
+    echo
+    echo "=== 2/7: Memtest ==="
+    run_memtest
+    echo
+    echo "=== 3/7: SFBench ==="
+    sudo SFBENCH_SUBMIT=never hwtest bench
+    echo
+    echo "=== 4/7: LSI check ==="
+    sudo hwtest raid
+    echo
+    echo "=== 5/7: Disk check ==="
+    sudo DURATION="${DURATION:-600}" hwtest disk
+    echo
+    echo "=== 6/7: LAN check ==="
+    sudo hwtest lan
+    echo
+    echo "=== 7/7: GPU burn ==="
+    sudo hwtest gpu "$GPU_DURATION"
+    pause
+}
+
+while true; do
+    draw
+    key=""
+    if [ "$FIRST_MENU" -eq 1 ]; then
+        FIRST_MENU=0
+        remaining=$AUTOTEST_DELAY
+        while [ "$remaining" -gt 0 ]; do
+            printf '\r  Auto test in %2ds; press any key to choose manually ' "$remaining"
+            read -rsn1 -t 1 key
+            read_rc=$?
+            [ "$read_rc" -le 128 ] && break
+            remaining=$((remaining - 1))
+        done
+        if [ "$remaining" -eq 0 ]; then
+            run_autotest
+            continue
+        fi
+    else
+        read -rsn1 key
+    fi
+    case "$key" in
+        1) clear; sudo hwtest cpu; pause ;;
+        2) clear; run_memtest; pause ;;
+        3) clear; sudo hwtest bench; pause ;;
+        4) clear; sudo hwtest raid; pause ;;
+        5) clear; sudo hwtest disk; pause ;;
+        6) clear; sudo hwtest lan; pause ;;
+        7) clear; sudo hwtest gpu "$GPU_DURATION"; pause ;;
+        8) show_diag ;;
+        q) break ;;
+    esac
+done
+clear

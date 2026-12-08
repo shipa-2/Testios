@@ -2,20 +2,29 @@
 # hwtest - quick hardware stress/info wrapper for testios
 set -uo pipefail
 
-DURATION="${DURATION:-60}"
+DURATION="${DURATION:-600}"
+[ -n "${2:-}" ] && DURATION="$2"
 
 usage() {
     cat <<EOF
-Usage: hwtest <cpu|gpu|ipmi|disk|all> [duration_sec]
+Usage: hwtest <bench|cpu|gpu|raid|lan|ipmi|disk|all> [duration_sec]
 
+  bench SFBench full CPU benchmark (compute + all precisions)
   cpu   stress-ng on all cores for \$DURATION sec (default ${DURATION})
   gpu   gpu-burn on all NVIDIA GPUs for \$DURATION sec; also prints rocm-smi
+  raid  Broadcom/LSI controllers, Optimal status, BBU/CacheVault and drives
+  lan   PCI network controllers, drivers, link state, speed and addresses
   ipmi  FRU, sensors, SEL and chassis status via ipmitool (local interface)
   disk  SMART health of all disks + fio sequential/mixed quick benchmark
   all   run everything sequentially
 
-Set DURATION=<sec> to override test duration.
+Set DURATION=<sec> to override stress-test duration.
 EOF
+}
+
+test_bench() {
+    echo "=== SFBench CPU benchmark ==="
+    sfbench
 }
 
 test_cpu() {
@@ -42,6 +51,68 @@ test_gpu() {
     fi
 }
 
+test_raid() {
+    echo "=== Broadcom/LSI RAID and HBA analysis ==="
+    local pci_controllers
+    pci_controllers=$(lspci -nn 2>/dev/null | grep -Ei 'Broadcom|LSI|RAID bus controller|Serial Attached SCSI')
+    if [ -z "$pci_controllers" ]; then
+        echo "No Broadcom/LSI controllers detected by PCI"
+        return 0
+    fi
+    printf '%s\n' "$pci_controllers"
+
+    local found=0 tool id
+    local -a controllers=()
+    for tool in storcli perccli; do
+        command -v "$tool" >/dev/null || continue
+        found=1
+        echo "--- $tool /call show ---"
+        "$tool" /call show
+        mapfile -t controllers < <("$tool" /call show 2>/dev/null | awk '$1=="Controller" && $2=="="{print $3}')
+        for id in "${controllers[@]}"; do
+            echo "--- $tool controller c$id status (expected: Optimal) ---"
+            "$tool" "/c$id" show status
+            echo "--- $tool controller c$id BBU ---"
+            "$tool" "/c$id" /bbu show all 2>&1 || true
+            echo "--- $tool controller c$id CacheVault ---"
+            "$tool" "/c$id" /cv show all 2>&1 || true
+        done
+    done
+    for tool in sas3ircu sas2ircu; do
+        command -v "$tool" >/dev/null || continue
+        found=1
+        echo "--- $tool list ---"
+        "$tool" list
+        mapfile -t controllers < <("$tool" list 2>/dev/null | awk '/^[[:space:]]*[0-9]+[[:space:]]/{print $1}')
+        for id in "${controllers[@]}"; do
+            echo "--- $tool $id display ---"
+            "$tool" "$id" display
+        done
+    done
+    [ "$found" -eq 1 ] || echo "No supported RAID/HBA utility is installed"
+}
+
+test_lan() {
+    echo "=== PCI network controllers ==="
+    lspci -nn 2>/dev/null | grep -Ei 'Ethernet controller|Network controller' \
+        || echo "No PCI network controllers detected"
+
+    local path n pci driver speed state mac
+    for path in /sys/class/net/*; do
+        n=${path##*/}
+        [ "$n" = "lo" ] && continue
+        pci=$(basename "$(readlink "$path/device" 2>/dev/null)" 2>/dev/null)
+        driver=$(basename "$(readlink "$path/device/driver" 2>/dev/null)" 2>/dev/null)
+        speed=$(cat "$path/speed" 2>/dev/null)
+        state=$(cat "$path/operstate" 2>/dev/null)
+        mac=$(cat "$path/address" 2>/dev/null)
+        echo "--- $n (${pci:-virtual}) ---"
+        lspci -s "$pci" 2>/dev/null || true
+        echo "driver=${driver:-?} state=${state:-?} speed=${speed:-?} mac=${mac:-?}"
+        ip -4 -o addr show dev "$n" 2>/dev/null | awk '{print "ip="$4}'
+    done
+}
+
 test_ipmi() {
     echo "=== IPMI info ==="
     for cmd in "fru print" "sdr list" "sel list" "chassis status" "mc info"; do
@@ -66,10 +137,13 @@ test_disk() {
 }
 
 case "${1:-}" in
-    cpu)  test_cpu ;;
-    gpu)  test_gpu ;;
-    ipmi) test_ipmi ;;
-    disk) test_disk ;;
-    all)  test_cpu; test_gpu; test_ipmi; test_disk ;;
-    *)    usage; exit 1 ;;
+    bench) test_bench ;;
+    cpu)   test_cpu ;;
+    gpu)   test_gpu ;;
+    raid)  test_raid ;;
+    lan)   test_lan ;;
+    ipmi)  test_ipmi ;;
+    disk)  test_disk ;;
+    all)   test_bench; test_cpu; test_gpu; test_raid; test_lan; test_ipmi; test_disk ;;
+    *)     usage; exit 1 ;;
 esac
