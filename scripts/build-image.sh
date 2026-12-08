@@ -29,12 +29,21 @@ echo "==> Partitioning (GPT: 512M ESP + root)"
 sgdisk -Z "$LOOP"
 sgdisk -n1:0:+512M -t1:EF00 -c1:ESP -n2:0:0 -t2:8300 -c2:root "$LOOP"
 
-# re-attach so the kernel creates /dev/loopNp1/p2 nodes
-# (no udev inside the container to do it for us)
+# re-attach so the kernel scans the fresh partition table
 losetup -d "$LOOP"
 LOOP=$(losetup --show -fP "$IMG")
 echo "    loop device: $LOOP"
-[ -b "${LOOP}p1" ] && [ -b "${LOOP}p2" ]
+
+# container /dev is a plain tmpfs: kernel creates the partition devices
+# in sysfs but no nodes appear, so create them manually
+for part in "${LOOP}p1" "${LOOP}p2"; do
+    if [ ! -b "$part" ]; then
+        sys="/sys/class/block/$(basename "$part")/dev"
+        [ -r "$sys" ] || { echo "ERROR: no sysfs entry for $part"; exit 1; }
+        majmin=$(cat "$sys")
+        mknod "$part" b "${majmin%:*}" "${majmin#*:}"
+    fi
+done
 
 echo "==> Formatting"
 mkfs.vfat -F32 -n ESP "${LOOP}p1"
