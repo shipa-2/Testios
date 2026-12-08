@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install build dependencies
-        run: pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk dosfstools e2fsprogs qemu-img
+        run: pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img
 
       # buffer between runs: cached package cache makes pacstrap reuse
       # already-downloaded packages instead of pulling ~10G every time
