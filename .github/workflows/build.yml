@@ -17,25 +17,25 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-      options: --privileged
     steps:
       - uses: actions/checkout@v4
 
       # ubuntu-latest runners have ~14G free; CUDA+ROCm need much more.
-      # Remove preinstalled junk (~20G) from the host before building.
+      # This must run on the VM host, not inside a container job.
       - name: Free runner disk space
         run: |
           df -h /
-          rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/powershell
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+              /usr/local/share/powershell /opt/microsoft /usr/share/swift
+          sudo docker system prune -af || true
           df -h /
 
-      - name: Install build dependencies
-        run: pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img
-
+      # Build inside an Arch container via docker run (not a container job,
+      # so the disk cleanup above actually applies to the filesystem used)
       - name: Build images
-        run: ./scripts/build-image.sh
+        run: |
+          docker run --rm --privileged -v "$PWD:/work" -w /work archlinux:latest \
+            bash -c "pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img && ./scripts/build-image.sh"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
