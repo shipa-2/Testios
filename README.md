@@ -16,11 +16,13 @@ systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
 - Boot entries: `Arch Linux (testios)` (default) and `Memtest86+`
 - Packages: base, linux, linux-firmware, memtest86+, memtest86+-efi,
   sudo, openssh, networkmanager, vim
-- GPU compute:
-  - NVIDIA `nvidia-open` + `cuda` — T4 up to RTX PRO 6000 (Blackwell),
-    persistence mode enabled
-  - AMD `rocm-hip-sdk`, `rocm-opencl-sdk`, `rocminfo`, `rocm-smi-lib` —
-    MI100 up to Radeon AI PRO R9700 (RDNA4)
+- GPU compute stacks are NOT in the base image (they add ~10 GB and slow
+  the build a lot). Install them on a booted system with:
+  - `sudo install-gpu nvidia` — nvidia-open + CUDA (T4 → RTX PRO 6000),
+    gpu-burn, persistence mode
+  - `sudo install-gpu amd` — ROCm HIP/OpenCL SDK + rocminfo/rocm-smi
+    (MI100 → Radeon AI PRO R9700), gpu-burn-rocm
+  - `sudo install-gpu all` — both
 - NetworkManager and sshd enabled
 - Login screen shows live network info (refreshed every 30s via
   `issue-update.timer`): kernel version, interface IPs, IPMI/BMC address

@@ -68,15 +68,13 @@ echo "==> Installing base system (pacstrap)"
 pacstrap -K /mnt \
     base linux linux-firmware \
     memtest86+ memtest86+-efi \
-    nvidia-open nvidia-utils cuda \
-    rocm-hip-sdk rocm-opencl-sdk rocminfo rocm-smi-lib \
     stress-ng ipmitool fio smartmontools nvme-cli hdparm \
-    base-devel git \
     sudo openssh networkmanager vim
 
 genfstab -U /mnt >> /mnt/etc/fstab
 
 install -Dm755 scripts/hwtest /mnt/usr/local/bin/hwtest
+install -Dm755 scripts/install-gpu.sh /mnt/usr/local/bin/install-gpu
 install -Dm755 scripts/update-issue /mnt/usr/local/bin/update-issue
 install -Dm644 scripts/systemd/issue-update.service /mnt/etc/systemd/system/issue-update.service
 install -Dm644 scripts/systemd/issue-update.timer /mnt/etc/systemd/system/issue-update.timer
