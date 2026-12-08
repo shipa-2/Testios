@@ -3,6 +3,11 @@ name: build
 on:
   push:
     branches: [main]
+    # only rebuild the image when the build itself changes;
+    # README and other cosmetic commits don't trigger a rebuild
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 jobs:
@@ -16,6 +21,15 @@ jobs:
 
       - name: Install build dependencies
         run: pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk dosfstools e2fsprogs qemu-img
+
+      # buffer between runs: cached package cache makes pacstrap reuse
+      # already-downloaded packages instead of pulling ~10G every time
+      - name: Cache pacman packages
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/pacman/pkg
+          key: pacman-pkg-${{ github.run_number }}
+          restore-keys: pacman-pkg-
 
       - name: Build images
         run: ./scripts/build-image.sh
