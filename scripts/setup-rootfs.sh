@@ -11,6 +11,11 @@ echo 'LANG=en_US.UTF-8' > /etc/locale.conf
 
 echo 'testios' > /etc/hostname
 
+# initramfs built in a chroot autodetects the BUILD host's hardware;
+# add generic storage drivers so the image boots on qemu/virtio/ide/ahci/nvme
+sed -i 's/^MODULES=(.*)/MODULES=(virtio_blk virtio_pci virtio_scsi ata_piix ahci sd_mod nvme)/' /etc/mkinitcpio.conf
+mkinitcpio -P
+
 # Credentials: root:root, user:user, shipa:1
 echo 'root:root' | chpasswd
 useradd -m -G wheel -s /bin/bash user
