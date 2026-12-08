@@ -23,5 +23,9 @@ chmod 440 /etc/sudoers.d/wheel
 
 systemctl enable NetworkManager sshd nvidia-persistenced
 
+# gpu-burn is AUR-only: build it as the unprivileged user (makepkg refuses root)
+su - user -c 'git clone https://aur.archlinux.org/gpu-burn.git ~/gpu-burn && cd ~/gpu-burn && makepkg -si --noconfirm'
+rm -rf /home/user/gpu-burn
+
 # Install systemd-boot onto the ESP mounted at /boot
 bootctl --esp-path=/boot install

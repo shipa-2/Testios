@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# hwtest - quick hardware stress/info wrapper for testios
+set -uo pipefail
+
+DURATION="${DURATION:-60}"
+
+usage() {
+    cat <<EOF
+Usage: hwtest <cpu|gpu|ipmi|disk|all> [duration_sec]
+
+  cpu   stress-ng on all cores for \$DURATION sec (default ${DURATION})
+  gpu   gpu-burn on all NVIDIA GPUs for \$DURATION sec; also prints rocm-smi
+  ipmi  FRU, sensors, SEL and chassis status via ipmitool (local interface)
+  disk  SMART health of all disks + fio sequential/mixed quick benchmark
+  all   run everything sequentially
+
+Set DURATION=<sec> to override test duration.
+EOF
+}
+
+test_cpu() {
+    echo "=== CPU stress (stress-ng, ${DURATION}s) ==="
+    stress-ng --cpu "$(nproc)" --cpu-method all --verify --timeout "${DURATION}s" \
+        --metrics-brief
+}
+
+test_gpu() {
+    echo "=== GPU burn (${DURATION}s) ==="
+    if command -v gpu_burn >/dev/null; then
+        gpu_burn -d "${DURATION}"
+    else
+        echo "gpu_burn not found (NVIDIA)"
+    fi
+    if command -v rocm-smi >/dev/null && rocm-smi --showid >/dev/null 2>&1; then
+        echo "--- rocm-smi ---"
+        rocm-smi
+    fi
+}
+
+test_ipmi() {
+    echo "=== IPMI info ==="
+    for cmd in "fru print" "sdr list" "sel list" "chassis status" "mc info"; do
+        echo "--- ipmitool $cmd ---"
+        ipmitool $cmd 2>&1 | head -50
+    done
+}
+
+test_disk() {
+    echo "=== Disk health (SMART) ==="
+    for d in /dev/sd? /dev/nvme?n? /dev/vd?; do
+        [ -b "$d" ] || continue
+        echo "--- $d ---"
+        smartctl -H -A "$d" 2>&1 | grep -Ei 'model|overall|temperature|percent|power_on|media_errors' | head -10
+    done
+    echo "=== Disk benchmark (fio, ${DURATION}s per phase) ==="
+    fio --name=seqread --rw=read --bs=1M --size=1G --runtime="$DURATION" \
+        --filename=/tmp/fio.test --direct=1 --ioengine=libaio 2>&1 | tail -5
+    fio --name=randrw --rw=randrw --bs=4k --size=1G --runtime="$DURATION" \
+        --filename=/tmp/fio.test --direct=1 --ioengine=libaio 2>&1 | tail -5
+    rm -f /tmp/fio.test
+}
+
+case "${1:-}" in
+    cpu)  test_cpu ;;
+    gpu)  test_gpu ;;
+    ipmi) test_ipmi ;;
+    disk) test_disk ;;
+    all)  test_cpu; test_gpu; test_ipmi; test_disk ;;
+    *)    usage; exit 1 ;;
+esac

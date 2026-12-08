@@ -45,9 +45,13 @@ pacstrap -K -c /mnt \
     memtest86+ memtest86+-efi \
     nvidia-open nvidia-utils cuda \
     rocm-hip-sdk rocm-opencl-sdk rocminfo rocm-smi-lib \
+    stress-ng ipmitool fio smartmontools nvme-cli hdparm \
+    base-devel git \
     sudo openssh networkmanager vim
 
 genfstab -U /mnt >> /mnt/etc/fstab
+
+install -Dm755 scripts/hwtest /mnt/usr/local/bin/hwtest
 
 echo "==> Configuring system"
 cp scripts/setup-rootfs.sh /mnt/setup-rootfs.sh

@@ -22,6 +22,13 @@ systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
   - AMD `rocm-hip-sdk`, `rocm-opencl-sdk`, `rocminfo`, `rocm-smi-lib` —
     MI100 up to Radeon AI PRO R9700 (RDNA4)
 - NetworkManager and sshd enabled
+- Test tooling + `hwtest` wrapper (`/usr/local/bin/hwtest`):
+  - `hwtest cpu` — stress-ng, all cores
+  - `hwtest gpu` — gpu-burn (built from AUR at image build) + rocm-smi
+  - `hwtest ipmi` — ipmitool FRU/sensors/SEL/chassis
+  - `hwtest disk` — smartctl health of all disks + fio quick benchmark
+  - `hwtest all` — everything; `DURATION=<sec>` overrides the default 60s
+  - also included: nvme-cli, hdparm
 
 ### Credentials
 
