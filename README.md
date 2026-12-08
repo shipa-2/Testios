@@ -16,6 +16,11 @@ systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
 - Boot entries: `Arch Linux (testios)` (default) and `Memtest86+`
 - Packages: base, linux, linux-firmware, memtest86+, memtest86+-efi,
   sudo, openssh, networkmanager, vim
+- GPU compute:
+  - NVIDIA `nvidia-open` + `cuda` — T4 up to RTX PRO 6000 (Blackwell),
+    persistence mode enabled
+  - AMD `rocm-hip-sdk`, `rocm-opencl-sdk`, `rocminfo`, `rocm-smi-lib` —
+    MI100 up to Radeon AI PRO R9700 (RDNA4)
 - NetworkManager and sshd enabled
 
 ### Credentials

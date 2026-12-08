@@ -21,7 +21,7 @@ echo 'shipa:1' | chpasswd
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
 chmod 440 /etc/sudoers.d/wheel
 
-systemctl enable NetworkManager sshd
+systemctl enable NetworkManager sshd nvidia-persistenced
 
 # Install systemd-boot onto the ESP mounted at /boot
 bootctl --esp-path=/boot install

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 mkdir -p out
 
 IMG="out/testios.img"
-IMG_SIZE="4G"
+IMG_SIZE="20G"
 LOOP=""
 
 cleanup() {
@@ -43,6 +43,8 @@ echo "==> Installing base system (pacstrap)"
 pacstrap -K -c /mnt \
     base linux linux-firmware \
     memtest86+ memtest86+-efi \
+    nvidia-open nvidia-utils cuda \
+    rocm-hip-sdk rocm-opencl-sdk rocminfo rocm-smi-lib \
     sudo openssh networkmanager vim
 
 genfstab -U /mnt >> /mnt/etc/fstab
