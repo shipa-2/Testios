@@ -38,3 +38,6 @@ rm -rf /tmp/gbr /home/user/gpu-burn-rocm
 
 # Install systemd-boot onto the ESP mounted at /boot
 bootctl --esp-path=/boot install
+
+# drop the downloaded package cache from the image (~10G of CUDA/ROCm)
+pacman -Scc --noconfirm

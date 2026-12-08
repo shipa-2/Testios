@@ -65,7 +65,7 @@ mkdir -p /mnt/boot
 mount "${LOOP}p1" /mnt/boot
 
 echo "==> Installing base system (pacstrap)"
-pacstrap -K -c /mnt \
+pacstrap -K /mnt \
     base linux linux-firmware \
     memtest86+ memtest86+-efi \
     nvidia-open nvidia-utils cuda \

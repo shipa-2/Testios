@@ -10,6 +10,10 @@ on:
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,17 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # ubuntu-latest runners have ~14G free; CUDA+ROCm need much more.
+      # Remove preinstalled junk (~20G) from the host before building.
+      - name: Free runner disk space
+        run: |
+          df -h /
+          rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/powershell
+          df -h /
+
       - name: Install build dependencies
         run: pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img
-
-      # buffer between runs: cached package cache makes pacstrap reuse
-      # already-downloaded packages instead of pulling ~10G every time
-      - name: Cache pacman packages
-        uses: actions/cache@v4
-        with:
-          path: /var/cache/pacman/pkg
-          key: pacman-pkg-${{ github.run_number }}
-          restore-keys: pacman-pkg-
 
       - name: Build images
         run: ./scripts/build-image.sh
