@@ -1,0 +1,19 @@
+stages:
+  - build
+
+build:
+  stage: build
+  image: archlinux:latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - changes:
+        - scripts/**/*
+        - .gitlab-ci.yml
+  script:
+    - pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img
+    - ./scripts/build-image.sh
+  artifacts:
+    paths:
+      - out/
+    expire_in: 1 week

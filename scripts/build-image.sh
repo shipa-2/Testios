@@ -113,7 +113,8 @@ EOF
 
 sync
 echo "==> Producing artifacts"
-cp "$IMG" out/testios.iso
+# hardlink, not a copy: same bytes, zero extra disk
+ln -f "$IMG" out/testios.iso
 qemu-img convert -f raw -O qcow2 "$IMG" out/testios.qcow2
 
 cd out
