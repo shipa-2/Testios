@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh /etc/issue with network info
+
+[Timer]
+OnBootSec=15
+OnUnitActiveSec=30
+
+[Install]
+WantedBy=timers.target

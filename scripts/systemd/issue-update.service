@@ -1,0 +1,6 @@
+[Unit]
+Description=Update /etc/issue with network info
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/update-issue

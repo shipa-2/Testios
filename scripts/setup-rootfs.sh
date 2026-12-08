@@ -21,7 +21,7 @@ echo 'shipa:1' | chpasswd
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
 chmod 440 /etc/sudoers.d/wheel
 
-systemctl enable NetworkManager sshd nvidia-persistenced
+systemctl enable NetworkManager sshd nvidia-persistenced issue-update.timer
 
 # gpu-burn (CUDA) and gpu-burn-rocm (HIP port) are AUR-only:
 # build them as the unprivileged user (makepkg refuses root)

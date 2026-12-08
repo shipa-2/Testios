@@ -22,6 +22,10 @@ systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
   - AMD `rocm-hip-sdk`, `rocm-opencl-sdk`, `rocminfo`, `rocm-smi-lib` —
     MI100 up to Radeon AI PRO R9700 (RDNA4)
 - NetworkManager and sshd enabled
+- Login screen shows live network info (refreshed every 30s via
+  `issue-update.timer`): kernel version, interface IPs, IPMI/BMC address
+  (from `ipmitool lan print`, `n/a` on machines without a BMC); the login
+  prompt itself is `TestiOS user:`
 - Test tooling + `hwtest` wrapper (`/usr/local/bin/hwtest`):
   - `hwtest cpu` — stress-ng, all cores
   - `hwtest gpu` — gpu-burn (NVIDIA, built from AUR) + gpu-burn-rocm

@@ -77,6 +77,10 @@ pacstrap -K -c /mnt \
 genfstab -U /mnt >> /mnt/etc/fstab
 
 install -Dm755 scripts/hwtest /mnt/usr/local/bin/hwtest
+install -Dm755 scripts/update-issue /mnt/usr/local/bin/update-issue
+install -Dm644 scripts/systemd/issue-update.service /mnt/etc/systemd/system/issue-update.service
+install -Dm644 scripts/systemd/issue-update.timer /mnt/etc/systemd/system/issue-update.timer
+install -Dm644 scripts/systemd/getty-override.conf /mnt/etc/systemd/system/getty@.service.d/override.conf
 
 echo "==> Configuring system"
 cp scripts/setup-rootfs.sh /mnt/setup-rootfs.sh
