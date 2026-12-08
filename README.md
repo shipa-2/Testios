@@ -24,7 +24,8 @@ systemd-boot (bootctl) and a Memtest86+ boot entry, built in CI.
 - NetworkManager and sshd enabled
 - Test tooling + `hwtest` wrapper (`/usr/local/bin/hwtest`):
   - `hwtest cpu` — stress-ng, all cores
-  - `hwtest gpu` — gpu-burn (built from AUR at image build) + rocm-smi
+  - `hwtest gpu` — gpu-burn (NVIDIA, built from AUR) + gpu-burn-rocm
+    (AMD HIP port, built from AUR) + rocm-smi
   - `hwtest ipmi` — ipmitool FRU/sensors/SEL/chassis
   - `hwtest disk` — smartctl health of all disks + fio quick benchmark
   - `hwtest all` — everything; `DURATION=<sec>` overrides the default 60s

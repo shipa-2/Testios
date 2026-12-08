@@ -26,14 +26,19 @@ test_cpu() {
 
 test_gpu() {
     echo "=== GPU burn (${DURATION}s) ==="
-    if command -v gpu_burn >/dev/null; then
+    if command -v nvidia-smi >/dev/null && nvidia-smi >/dev/null 2>&1; then
+        echo "--- NVIDIA (gpu_burn) ---"
         gpu_burn -d "${DURATION}"
     else
-        echo "gpu_burn not found (NVIDIA)"
+        echo "no NVIDIA GPU detected, skipping gpu_burn"
     fi
     if command -v rocm-smi >/dev/null && rocm-smi --showid >/dev/null 2>&1; then
+        echo "--- AMD (gpu_burn_rocm) ---"
+        gpu_burn_rocm -d "${DURATION}"
         echo "--- rocm-smi ---"
         rocm-smi
+    else
+        echo "no AMD GPU detected, skipping gpu_burn_rocm"
     fi
 }
 
