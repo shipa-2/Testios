@@ -8,14 +8,23 @@ if [ "$EUID" -ne 0 ]; then
 fi
 
 install_aur() {
-    local pkg="$1"
-    rm -rf "/tmp/$pkg"
-    sudo -u user git clone "https://aur.archlinux.org/$pkg.git" "/tmp/$pkg"
-    if [ "$pkg" = "lsiutil" ]; then
-        sed -i 's|https://ftp.icm.edu.pl|http://ftp.icm.edu.pl|' "/tmp/$pkg/PKGBUILD"
-    fi
-    sudo -u user bash -c "cd '/tmp/$pkg' && makepkg -si --noconfirm"
-    rm -rf "/tmp/$pkg"
+    local pkg="$1" attempt
+    for attempt in 1 2 3; do
+        rm -rf "/tmp/$pkg"
+        if sudo -u user git clone --depth 1 "https://aur.archlinux.org/$pkg.git" "/tmp/$pkg"; then
+            if [ "$pkg" = "lsiutil" ]; then
+                sed -i 's|https://ftp.icm.edu.pl|http://ftp.icm.edu.pl|' "/tmp/$pkg/PKGBUILD"
+            fi
+            if sudo -u user bash -c "cd '/tmp/$pkg' && makepkg -si --noconfirm"; then
+                rm -rf "/tmp/$pkg"
+                return 0
+            fi
+        fi
+        echo "Retrying $pkg (attempt $attempt failed)" >&2
+        sleep $((attempt * 5))
+    done
+    echo "Failed to install $pkg" >&2
+    return 1
 }
 
 for pkg in storcli perccli lsi-sas2ircu lsiutil; do
