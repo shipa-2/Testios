@@ -72,6 +72,10 @@ pacstrap -K "$MNT" \
     stress-ng memtester ipmitool fio smartmontools nvme-cli hdparm dmidecode pciutils \
     sudo openssh networkmanager vim terminus-font expect
 
+if [ ! -f "$MNT/etc/pacman.conf" ]; then
+    install -Dm644 /etc/pacman.conf "$MNT/etc/pacman.conf"
+fi
+
 # genfstab reads the host's /proc/swaps through the chroot; drop swap lines
 # or the image waits 90s at boot for a swap device that only exists on the builder
 genfstab -U "$MNT" | grep -v -i swap >> "$MNT/etc/fstab"
