@@ -34,12 +34,26 @@ jobs:
             -v "$PWD:/work" -w /work archlinux:latest \
             bash -c 'rm -rf out; rc=0; pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img && ./scripts/build-image.sh || rc=$?; chown -R "$HOST_UID:$HOST_GID" out 2>/dev/null || true; exit "$rc"'
 
-      - name: Upload artifacts
+      - name: Upload raw image (.img)
         uses: actions/upload-artifact@v4
         with:
-          name: testios-images
-          path: |
-            out/testios.img
-            out/testios.iso
-            out/testios.qcow2
-            out/SHA256SUMS
+          name: testios-img
+          path: out/testios.img
+
+      - name: Upload hybrid image (.iso)
+        uses: actions/upload-artifact@v4
+        with:
+          name: testios-iso
+          path: out/testios.iso
+
+      - name: Upload QEMU image (.qcow2)
+        uses: actions/upload-artifact@v4
+        with:
+          name: testios-qcow2
+          path: out/testios.qcow2
+
+      - name: Upload checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: testios-sha256sums
+          path: out/SHA256SUMS
