@@ -24,7 +24,7 @@ for i in {0..7}; do
 done
 
 # install build dependencies if missing (Arch host or container)
-DEPS=(arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img curl)
+DEPS=(arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img curl psmisc)
 MISSING=()
 for pkg in "${DEPS[@]}"; do
     pacman -Q "$pkg" &>/dev/null || MISSING+=("$pkg")
@@ -134,7 +134,21 @@ sync
 echo "==> Trimming and shrinking the root filesystem"
 fstrim -v "$MNT" || true
 fstrim -v "$MNT/boot" || true
-umount -R "$MNT"
+sync
+
+# a process may still hold the mount (chroot leftovers); the fs must be
+# REALLY unmounted before e2fsck/resize2fs, so kill holders and retry
+for attempt in 1 2 3; do
+    umount -R "$MNT" && break
+    echo "umount attempt $attempt failed, killing processes on $MNT" >&2
+    fuser -km "$MNT" 2>/dev/null || true
+    sleep 3
+done
+if mountpoint -q "$MNT"; then
+    echo "ERROR: $MNT is still mounted after retries" >&2
+    fuser -vm "$MNT" >&2 || true
+    exit 1
+fi
 
 e2fsck_rc=0
 e2fsck -f -y "${LOOP}p2" || e2fsck_rc=$?
