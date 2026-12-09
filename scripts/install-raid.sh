@@ -34,9 +34,14 @@ install_aur() {
     return 1
 }
 
-for pkg in storcli perccli lsi-sas2ircu lsiutil; do
+for pkg in storcli lsi-sas2ircu lsiutil; do
     echo "==> Installing $pkg"
     install_aur "$pkg"
 done
+
+# perccli sources are on dl.dell.com, which geo-blocks some networks;
+# storcli above is the same tool, so treat perccli as best-effort
+echo "==> Installing perccli (optional)"
+install_aur perccli || echo "WARNING: perccli unavailable, continuing (storcli provides the same functionality)" >&2
 
 echo "==> Done. Test with: hwtest raid"
