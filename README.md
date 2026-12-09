@@ -37,7 +37,8 @@ systemd-boot (bootctl), built in CI.
   - `hwtest gpu` — gpu-burn (NVIDIA, built from AUR) + gpu-burn-rocm
     (AMD HIP port, built from AUR) + rocm-smi
   - `hwtest raid` — Broadcom/LSI RAID/HBA analysis with storcli, perccli,
-    sas2ircu/sas3ircu, and lsiutil (installed from AUR), including controller
+    sas2ircu/sas3ircu, and lsiutil. Built packages in `packages/` are used
+    first; anything missing is installed from AUR. Reports include controller
     status, arrays/drives, and BBU/CacheVault checks
   - `hwtest lan` — PCI network controllers, drivers, link state/speed, MAC/IP
   - `hwtest ipmi` — ipmitool FRU/sensors/SEL/chassis

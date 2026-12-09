@@ -91,6 +91,11 @@ install -Dm644 scripts/systemd/issue-update.service "$MNT/etc/systemd/system/iss
 install -Dm644 scripts/systemd/issue-update.timer "$MNT/etc/systemd/system/issue-update.timer"
 install -Dm644 scripts/systemd/getty-override.conf "$MNT/etc/systemd/system/getty@.service.d/override.conf"
 
+if compgen -G "packages/*.pkg.tar.zst" >/dev/null; then
+    install -d "$MNT/tmp/testios-packages"
+    install -m644 packages/*.pkg.tar.zst "$MNT/tmp/testios-packages/"
+fi
+
 echo "==> Installing SFBench beta 0.48"
 SFBENCH_SHA256="20085fd1fa3fdff94571135818644863e70b2d651f17dd38d177b9a80c7bb187"
 curl --fail --location --retry 3 \
