@@ -95,8 +95,8 @@ install -Dm644 scripts/systemd/issue-update.timer "$MNT/etc/systemd/system/issue
 install -Dm644 scripts/systemd/getty-override.conf "$MNT/etc/systemd/system/getty@.service.d/override.conf"
 
 if compgen -G "packages/*.pkg.tar.zst" >/dev/null; then
-    install -d "$MNT/tmp/testios-packages"
-    install -m644 packages/*.pkg.tar.zst "$MNT/tmp/testios-packages/"
+    install -d "$MNT/opt/testios-packages"
+    install -m644 packages/*.pkg.tar.zst "$MNT/opt/testios-packages/"
 fi
 
 echo "==> Installing SFBench beta 0.48"

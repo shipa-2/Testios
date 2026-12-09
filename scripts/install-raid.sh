@@ -9,7 +9,7 @@ fi
 
 install_aur() {
     local pkg="$1" attempt package_file
-    package_file=$(find /tmp/testios-packages -maxdepth 1 -name "$pkg-*.pkg.tar.zst" 2>/dev/null | sort -V | tail -n 1 || true)
+    package_file=$(find /opt/testios-packages -maxdepth 1 -name "$pkg-*.pkg.tar.zst" 2>/dev/null | sort -V | tail -n 1 || true)
     if [ -n "$package_file" ]; then
         echo "==> Installing bundled $package_file"
         pacman -U --noconfirm "$package_file"
