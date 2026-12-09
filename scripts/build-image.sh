@@ -19,6 +19,9 @@ cleanup() {
 trap cleanup EXIT
 
 modprobe loop 2>/dev/null || true
+for i in {0..7}; do
+    [ -b "/dev/loop$i" ] || mknod "/dev/loop$i" b 7 "$i"
+done
 
 # install build dependencies if missing (Arch host or container)
 DEPS=(arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img curl)
