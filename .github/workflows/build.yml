@@ -26,8 +26,10 @@ jobs:
       # Build in an Arch container directly on the self-hosted VM host.
       - name: Build images
         run: |
-          docker run --rm --privileged -v "$PWD:/work" -w /work archlinux:latest \
-            bash -c "pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img && ./scripts/build-image.sh"
+          docker run --rm --privileged \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            -v "$PWD:/work" -w /work archlinux:latest \
+            bash -c 'pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img && ./scripts/build-image.sh && chown -R "$HOST_UID:$HOST_GID" out'
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
