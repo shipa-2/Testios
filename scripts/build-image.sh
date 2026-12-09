@@ -79,9 +79,14 @@ if [ ! -f "$MNT/etc/pacman.conf" ]; then
     install -Dm644 /etc/pacman.conf "$MNT/etc/pacman.conf"
 fi
 
-# genfstab reads the host's /proc/swaps through the chroot; drop swap lines
-# or the image waits 90s at boot for a swap device that only exists on the builder
-genfstab -U "$MNT" | grep -v -i swap >> "$MNT/etc/fstab"
+# write fstab with explicit UUIDs: genfstab can fall back to the
+# builder's /dev/loopXpY paths, which don't exist on real hardware
+ROOT_FS_UUID=$(blkid -s UUID -o value "${LOOP}p2")
+ESP_FS_UUID=$(blkid -s UUID -o value "${LOOP}p1")
+cat > "$MNT/etc/fstab" <<EOF
+UUID=$ROOT_FS_UUID /     ext4 rw,relatime 0 1
+UUID=$ESP_FS_UUID  /boot vfat rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro 0 2
+EOF
 
 install -Dm755 scripts/hwtest "$MNT/usr/local/bin/hwtest"
 install -Dm755 scripts/sfbench "$MNT/usr/local/bin/sfbench"
