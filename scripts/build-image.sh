@@ -70,7 +70,7 @@ echo "==> Installing base system (pacstrap)"
 pacstrap -K "$MNT" \
     base linux linux-firmware \
     stress-ng memtester ipmitool fio smartmontools nvme-cli hdparm dmidecode pciutils \
-    sudo openssh networkmanager vim terminus-font expect
+    sudo openssh networkmanager vim terminus-font expect base-devel git libarchive
 
 if [ ! -f "$MNT/etc/pacman.conf" ]; then
     install -Dm644 /etc/pacman.conf "$MNT/etc/pacman.conf"

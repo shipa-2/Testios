@@ -29,7 +29,7 @@ jobs:
           docker run --rm --privileged \
             -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
             -v "$PWD:/work" -w /work archlinux:latest \
-            bash -c 'pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img && ./scripts/build-image.sh && chown -R "$HOST_UID:$HOST_GID" out'
+            bash -c 'rc=0; pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img && ./scripts/build-image.sh || rc=$?; chown -R "$HOST_UID:$HOST_GID" out 2>/dev/null || true; exit "$rc"'
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

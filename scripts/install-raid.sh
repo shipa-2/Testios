@@ -7,8 +7,6 @@ if [ "$EUID" -ne 0 ]; then
     exit 1
 fi
 
-pacman -Sy --noconfirm --needed base-devel git libarchive
-
 install_aur() {
     local pkg="$1"
     rm -rf "/tmp/$pkg"
