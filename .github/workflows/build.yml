@@ -44,24 +44,28 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: testios-img
+          retention-days: 2
           path: out/testios.img
 
       - name: Upload hybrid image (.iso)
         uses: actions/upload-artifact@v4
         with:
           name: testios-iso
+          retention-days: 2
           path: out/testios.iso
 
       - name: Upload QEMU image (.qcow2)
         uses: actions/upload-artifact@v4
         with:
           name: testios-qcow2
+          retention-days: 2
           path: out/testios.qcow2
 
       - name: Upload checksums
         uses: actions/upload-artifact@v4
         with:
           name: testios-sha256sums
+          retention-days: 7
           path: out/SHA256SUMS
 
       # GitHub release assets are limited to 2 GiB per file; the raw
