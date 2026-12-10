@@ -3,7 +3,8 @@
 set -uo pipefail
 
 IPS=$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $2"="$4}' | paste -sd'  ')
-IPMI=$(ipmitool lan print 2>/dev/null | awk -F': *' '/^IP Address[[:space:]]*:/{print $2; exit}')
+# ipmitool can block for a long time on hosts with a half-present BMC
+IPMI=$(timeout 5 ipmitool lan print 2>/dev/null | awk -F': *' '/^IP Address[[:space:]]*:/{print $2; exit}')
 
 # \r (kernel release) is an agetty escape, keep it literal
 cat > /etc/issue <<EOF

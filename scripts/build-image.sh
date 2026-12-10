@@ -98,6 +98,7 @@ install -Dm755 scripts/update-issue "$MNT/usr/local/bin/update-issue"
 install -Dm644 scripts/systemd/issue-update.service "$MNT/etc/systemd/system/issue-update.service"
 install -Dm644 scripts/systemd/issue-update.timer "$MNT/etc/systemd/system/issue-update.timer"
 install -Dm644 scripts/systemd/getty-override.conf "$MNT/etc/systemd/system/getty@.service.d/override.conf"
+install -Dm644 scripts/systemd/timeout.conf "$MNT/etc/systemd/system.conf.d/timeout.conf"
 
 if compgen -G "packages/*.pkg.tar.zst" >/dev/null; then
     install -d "$MNT/opt/testios-packages"
