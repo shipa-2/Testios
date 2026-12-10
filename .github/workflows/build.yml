@@ -7,6 +7,7 @@ on:
     # README and other cosmetic commits don't trigger a rebuild
     paths:
       - 'scripts/**'
+      - 'packages/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -40,36 +41,9 @@ jobs:
             -v "$PWD:/work" -w /work archlinux:latest \
             bash -c 'rm -rf out; rc=0; pacman -Sy --noconfirm --needed arch-install-scripts gptfdisk parted dosfstools e2fsprogs qemu-img && ./scripts/build-image.sh || rc=$?; chown -R "$HOST_UID:$HOST_GID" out 2>/dev/null || true; exit "$rc"'
 
-      - name: Upload raw image (.img)
-        uses: actions/upload-artifact@v4
-        with:
-          name: testios-img
-          retention-days: 2
-          path: out/testios.img
-
-      - name: Upload hybrid image (.iso)
-        uses: actions/upload-artifact@v4
-        with:
-          name: testios-iso
-          retention-days: 2
-          path: out/testios.iso
-
-      - name: Upload QEMU image (.qcow2)
-        uses: actions/upload-artifact@v4
-        with:
-          name: testios-qcow2
-          retention-days: 2
-          path: out/testios.qcow2
-
-      - name: Upload checksums
-        uses: actions/upload-artifact@v4
-        with:
-          name: testios-sha256sums
-          retention-days: 7
-          path: out/SHA256SUMS
-
       # GitHub release assets are limited to 2 GiB per file; the raw
-      # images exceed that, so compress them for the release
+      # images exceed that, so compress them for the release.
+      # The pre-release is the primary deliverable -> runs first.
       - name: Compress images for release
         run: |
           cd out
@@ -90,3 +64,37 @@ jobs:
             out/testios.iso.zst
             out/testios.qcow2.zst
             out/SHA256SUMS
+
+      # Convenience copies; may fail while the artifact storage quota
+      # is exhausted - the release above already has everything.
+      - name: Upload raw image (.img)
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: testios-img
+          retention-days: 2
+          path: out/testios.img
+
+      - name: Upload hybrid image (.iso)
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: testios-iso
+          retention-days: 2
+          path: out/testios.iso
+
+      - name: Upload QEMU image (.qcow2)
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: testios-qcow2
+          retention-days: 2
+          path: out/testios.qcow2
+
+      - name: Upload checksums
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: testios-sha256sums
+          retention-days: 7
+          path: out/SHA256SUMS
