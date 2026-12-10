@@ -17,7 +17,13 @@ concurrency:
 jobs:
   build:
     runs-on: [self-hosted, linux, x64, home-runner]
+    permissions:
+      contents: write
     steps:
+      - name: Timestamp
+        id: ts
+        run: echo "ts=$(date +%d%m%Y-%H%M%S)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
           # A cancelled privileged Docker build can leave root-owned out/ files.
@@ -57,3 +63,16 @@ jobs:
         with:
           name: testios-sha256sums
           path: out/SHA256SUMS
+
+      - name: Create pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: testios-${{ steps.ts.outputs.ts }}
+          name: ${{ steps.ts.outputs.ts }} TestiOS
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            out/testios.img
+            out/testios.iso
+            out/testios.qcow2
+            out/SHA256SUMS
