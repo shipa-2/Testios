@@ -85,7 +85,7 @@ ROOT_FS_UUID=$(blkid -s UUID -o value "${LOOP}p2")
 ESP_FS_UUID=$(blkid -s UUID -o value "${LOOP}p1")
 cat > "$MNT/etc/fstab" <<EOF
 UUID=$ROOT_FS_UUID /     ext4 rw,relatime 0 1
-UUID=$ESP_FS_UUID  /boot vfat rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro 0 2
+UUID=$ESP_FS_UUID  /boot vfat rw,relatime,nofail,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro 0 2
 EOF
 
 install -Dm755 scripts/hwtest "$MNT/usr/local/bin/hwtest"

@@ -35,6 +35,13 @@ systemctl enable NetworkManager sshd issue-update.timer
 # Install systemd-boot onto the ESP mounted at /boot
 bootctl --esp-path=/boot install
 
+# the image ships a fresh /etc/ld.so.cache; a first-boot ldconfig run is
+# redundant and has been observed stalling boot with no timeout
+systemctl mask ldconfig.service
+# pretend the update bookkeeping already happened so ConditionNeedsUpdate
+# does not fire on first boot
+touch /var/.updated
+
 # Broadcom/LSI RAID and HBA utilities
 /usr/local/bin/install-raid
 
